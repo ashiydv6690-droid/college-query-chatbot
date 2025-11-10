@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import Features from './components/Features';
+import Location from './components/Location';
 import Footer from './components/Footer';
 import Chatbot from './components/Chatbot';
 import { ChatIcon } from './components/icons/ChatIcon';
 
 function App() {
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [collegeName, setCollegeName] = useState('Prestige University');
 
   return (
     <div className="bg-[#0E0E10] text-white min-h-screen overflow-x-hidden">
@@ -18,15 +20,20 @@ function App() {
            }}>
       </div>
       <div className="relative z-10">
-        <Navbar />
+        <Navbar collegeName={collegeName} />
         <main>
           <Hero onStartChat={() => setIsChatOpen(true)} />
           <Features />
+          <Location collegeName={collegeName} setCollegeName={setCollegeName} />
         </main>
-        <Footer />
+        <Footer collegeName={collegeName} />
       </div>
       
-      <Chatbot isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+      <Chatbot 
+        isOpen={isChatOpen} 
+        onClose={() => setIsChatOpen(false)} 
+        collegeName={collegeName} 
+      />
 
       {!isChatOpen && (
         <button

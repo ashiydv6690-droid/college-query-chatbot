@@ -9,6 +9,7 @@ import { CloseIcon } from './icons/CloseIcon';
 interface ChatbotProps {
   isOpen: boolean;
   onClose: () => void;
+  collegeName: string;
 }
 
 const TypingIndicator: React.FC = () => (
@@ -46,25 +47,32 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
   );
 };
 
-const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
-  const [messages, setMessages] = useState<Message[]>(() => {
+const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose, collegeName }) => {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [inputValue, setInputValue] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  const storageKey = `chatHistory_${collegeName}`;
+
+  // Effect to load messages when collegeName changes
+  useEffect(() => {
     try {
-      const savedMessages = localStorage.getItem('chatHistory');
+      const savedMessages = localStorage.getItem(storageKey);
       if (savedMessages) {
         const parsedMessages: Message[] = JSON.parse(savedMessages);
         if (Array.isArray(parsedMessages)) {
-          return parsedMessages.filter(msg => msg.content !== 'loading');
+          setMessages(parsedMessages.filter(msg => msg.content !== 'loading'));
+          return;
         }
       }
     } catch (error) {
       console.error("Failed to load chat history from localStorage", error);
     }
-    return [{ role: 'model', content: "Hello! How can I assist you with your college queries today?" }];
-  });
-  
-  const [inputValue, setInputValue] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+    // Set default message if no history is found
+    setMessages([{ role: 'model', content: `Hello! How can I assist you with your queries about ${collegeName} today?` }]);
+  }, [collegeName, storageKey]);
+
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -72,13 +80,14 @@ const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
 
   useEffect(scrollToBottom, [messages]);
   
+  // Effect to save messages to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem('chatHistory', JSON.stringify(messages));
+      localStorage.setItem(storageKey, JSON.stringify(messages));
     } catch (error) {
       console.error("Failed to save chat history to localStorage", error);
     }
-  }, [messages]);
+  }, [messages, storageKey]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +100,7 @@ const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
     setIsLoading(true);
 
     try {
-      const botResponse = await sendMessageToGemini(trimmedInput);
+      const botResponse = await sendMessageToGemini(trimmedInput, collegeName);
       setMessages(prev => {
         const newMessages = [...prev];
         newMessages[newMessages.length - 1] = { role: 'model', content: botResponse };
@@ -113,7 +122,7 @@ const Chatbot: React.FC<ChatbotProps> = ({ isOpen, onClose }) => {
   return (
     <div className="fixed bottom-0 right-0 sm:bottom-8 sm:right-8 w-full h-full sm:w-[400px] sm:h-[600px] z-50 flex flex-col">
       <div className="bg-[#0E0E10] border border-gray-800 rounded-t-2xl flex justify-between items-center p-4 shadow-2xl shadow-blue-500/10">
-        <h3 className="font-bold text-lg">College Assistant</h3>
+        <h3 className="font-bold text-lg">{collegeName} Assistant</h3>
         <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
           <CloseIcon className="w-6 h-6" />
         </button>

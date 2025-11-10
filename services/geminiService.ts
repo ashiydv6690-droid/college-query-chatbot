@@ -1,60 +1,62 @@
 import { GoogleGenAI, Chat } from "@google/genai";
 
-// Store the chat instance in the module scope to maintain conversation history.
-let chat: Chat | null = null;
+// Use an object to store separate chat instances for each college.
+const chats: { [key: string]: Chat } = {};
 
 /**
- * Initializes a new chat session with the Gemini API.
- * This function is called only when a chat session is needed and one doesn't already exist.
+ * Initializes a new chat session for a specific college.
+ * @param collegeName The name of the college to create a chat for.
+ * @returns A new Chat instance.
  */
-function initializeChat(): Chat {
+function initializeChat(collegeName: string): Chat {
   const API_KEY = process.env.API_KEY;
 
   if (!API_KEY) {
-    // This is a safeguard; the primary check is in sendMessageToGemini.
     throw new Error("API Key not found. Please set the API_KEY environment variable.");
   }
 
   const ai = new GoogleGenAI({ apiKey: API_KEY });
 
-  // Create a new chat instance and store it in the module-level variable.
-  chat = ai.chats.create({
-    model: 'gemini-2.5-flash',
-    config: {
-      systemInstruction: `You are a friendly and knowledgeable AI assistant for a prestigious university. 
-      Your role is to answer student queries about admissions, courses, faculty, campus events, and student life.
+  const systemInstruction = `You are a friendly and knowledgeable AI assistant for ${collegeName}. 
+      Your role is to answer student queries about admissions, courses, faculty, campus events, and student life at ${collegeName}.
       Keep your answers concise, helpful, and maintain a professional yet approachable tone.
-      When asked about something you don't know, politely state that the information is not available.
-      `,
-    },
+      When asked about something you don't know, politely state that the information for ${collegeName} is not available.
+      Base all your answers on the context of ${collegeName}.`;
+
+  const newChat = ai.chats.create({
+    model: 'gemini-2.5-flash',
+    config: { systemInstruction },
   });
 
-  return chat;
+  // Store the new chat instance in our cache.
+  chats[collegeName] = newChat;
+  return newChat;
 }
 
 /**
- * Sends a message to the Gemini API and returns the response.
- * It ensures that a chat session is initialized before sending the message.
- * @param message The user's message to send.
- * @returns A promise that resolves to the bot's response string.
+ * Sends a message to the Gemini API for a specific college.
+ * @param message The user's message.
+ * @param collegeName The college context for the message.
+ * @returns A promise that resolves to the bot's response.
  */
-export const sendMessageToGemini = async (message: string): Promise<string> => {
-  // First, verify that the API key is available.
+export const sendMessageToGemini = async (message: string, collegeName: string): Promise<string> => {
   if (!process.env.API_KEY) {
     return "API Key is not configured. Please check the environment variables.";
   }
 
   try {
-    // Get the existing chat session or create a new one.
-    const chatSession = chat ?? initializeChat();
+    // Get the chat session for the current college, or create a new one.
+    const chatSession = chats[collegeName] ?? initializeChat(collegeName);
     const response = await chatSession.sendMessage({ message });
     return response.text;
   } catch (error) {
-    console.error("Error sending message to Gemini:", error);
+    console.error(`Error sending message to Gemini for ${collegeName}:`, error);
     
-    // Reset the chat instance in case of an error (e.g., network issue, invalid key).
-    // This allows the app to try re-initializing on the next message.
-    chat = null; 
+    // In case of an error, remove the potentially broken chat session from the cache.
+    // It will be re-initialized on the next message attempt.
+    if (chats[collegeName]) {
+      delete chats[collegeName];
+    }
 
     return "I'm sorry, I'm having trouble connecting to my knowledge base. Please try again later.";
   }
